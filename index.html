@@ -124,8 +124,16 @@ async function analyse(e){
  try{
   const b=await shrink(f);let t,r,j;
   if(a.p==='gemini'){
-   r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key='+a.k,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:[{parts:[{text:PROMPT},{inline_data:{mime_type:'image/jpeg',data:b}}]}],generationConfig:{responseMimeType:'application/json',thinkingConfig:{thinkingBudget:0}}})});
-   j=await r.json();if(!r.ok)throw new Error(j.error&&j.error.message||r.status);t=j.candidates[0].content.parts[0].text;
+   const MS=['gemini-2.5-flash','gemini-2.5-flash-lite','gemini-flash-latest'];
+   for(let i=0;i<MS.length;i++){
+    const m=MS[i],gc={responseMimeType:'application/json'};if(m.startsWith('gemini-2.5'))gc.thinkingConfig={thinkingBudget:0};
+    $('aiSt').textContent='Analyse en cours... ('+m+')';
+    r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+m+':generateContent?key='+a.k,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:[{parts:[{text:PROMPT},{inline_data:{mime_type:'image/jpeg',data:b}}]}],generationConfig:gc})});
+    j=await r.json();
+    if(r.ok){t=j.candidates[0].content.parts[0].text;break}
+    if(![429,500,503,504].includes(r.status)||i===MS.length-1)throw new Error(j.error&&j.error.message||r.status);
+    await new Promise(z=>setTimeout(z,1500));
+   }
   }else{
    r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json','x-api-key':a.k,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:'claude-haiku-5-5',max_tokens:400,messages:[{role:'user',content:[{type:'image',source:{type:'base64',media_type:'image/jpeg',data:b}},{type:'text',text:PROMPT}]}]})});
    j=await r.json();if(!r.ok)throw new Error(j.error&&j.error.message||r.status);t=j.content[0].text;
