@@ -1,0 +1,26 @@
+name: Rappels
+on:
+  schedule:
+    - cron: '30 6 * * *'   # 7h30 FR (hiver)
+    - cron: '0 11 * * *'   # 12h
+    - cron: '30 16 * * *'  # 17h30
+    - cron: '0 20 * * *'   # 21h
+  workflow_dispatch:
+jobs:
+  notif:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Envoyer la notif
+        env:
+          TOPIC: ${{ secrets.NTFY_TOPIC }}
+          SCHED: ${{ github.event.schedule }}
+          LINK: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+        run: |
+          case "$SCHED" in
+            "30 6 * * *")  T="Pesee"; M="Pese-toi à jeun et note ton poids." ;;
+            "0 11 * * *")  T="Repas et eau"; M="Note ton repas et check ton eau." ;;
+            "30 16 * * *") T="Seance"; M="C'est l'heure de ta séance." ;;
+            "0 20 * * *")  T="Bilan"; M="Bilan du jour : repas, eau, séance, note." ;;
+            *)             T="Test"; M="Les notifs marchent." ;;
+          esac
+          curl -fsS -H "Title: $T" -H "Click: $LINK" -H "Tags: dart" -d "$M" "https://ntfy.sh/$TOPIC"
