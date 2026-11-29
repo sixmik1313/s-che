@@ -115,7 +115,7 @@ function render(){
 const AK='seche-ai',ai=()=>JSON.parse(localStorage.getItem(AK)||'{"p":"gemini","k":""}');
 function saveAI(){localStorage.setItem(AK,JSON.stringify({p:$('ap').value,k:$('ak').value.trim()}));alert('OK')}
 (()=>{const a=ai();$('ap').value=a.p;$('ak').value=a.k})();
-function shrink(file){return new Promise((res,rej)=>{const im=new Image();im.onload=()=>{const s=Math.min(1,1024/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',.8).split(',')[1])};im.onerror=rej;im.src=URL.createObjectURL(file)})}
+function shrink(file){return new Promise((res,rej)=>{const im=new Image();im.onload=()=>{const s=Math.min(1,768/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',.7).split(',')[1])};im.onerror=rej;im.src=URL.createObjectURL(file)})}
 const PROMPT='Analyse cette photo de repas. Estime les aliments et les portions. Réponds UNIQUEMENT avec un JSON : {"nom":"nom court du repas","kcal":nombre,"prot":nombre de grammes de protéines,"detail":"aliments et portions estimées"}';
 async function analyse(e){
  const f=e.target.files[0];e.target.value='';if(!f)return;
@@ -124,15 +124,17 @@ async function analyse(e){
  try{
   const b=await shrink(f);let t,r,j;
   if(a.p==='gemini'){
-   const MS=['gemini-3.8-flash','gemini-3.7-flash','gemini-flash-latest','gemini-2.5-flash'];
+   const MS=['gemini-3.5-flash-lite','gemini-3.1-flash-lite','gemini-2.5-flash-lite','gemini-3.8-flash'];
    for(let i=0;i<MS.length;i++){
-    const m=MS[i],gc={responseMimeType:'application/json'};if(m.startsWith('gemini-2.5'))gc.thinkingConfig={thinkingBudget:0};
+    const m=MS[i],last=i===MS.length-1,gc={responseMimeType:'application/json'};if(m.startsWith('gemini-2.5'))gc.thinkingConfig={thinkingBudget:0};
     $('aiSt').textContent='Analyse en cours... ('+m+')';
-    r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+m+':generateContent?key='+a.k,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:[{parts:[{text:PROMPT},{inline_data:{mime_type:'image/jpeg',data:b}}]}],generationConfig:gc})});
-    j=await r.json();
+    const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),20000);
+    try{
+     r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+m+':generateContent?key='+a.k,{method:'POST',signal:ctl.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:[{parts:[{text:PROMPT},{inline_data:{mime_type:'image/jpeg',data:b}}]}],generationConfig:gc})});
+     j=await r.json();clearTimeout(tm);
+    }catch(err){clearTimeout(tm);if(last)throw new Error('Trop long, réessaie');continue}
     if(r.ok){t=j.candidates[0].content.parts[0].text;break}
-    if(![404,429,500,503,504].includes(r.status)||i===MS.length-1)throw new Error(j.error&&j.error.message||r.status);
-    await new Promise(z=>setTimeout(z,1500));
+    if(![404,429,500,503,504].includes(r.status)||last)throw new Error(j.error&&j.error.message||r.status);
    }
   }else{
    r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json','x-api-key':a.k,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:'claude-haiku-5-5',max_tokens:400,messages:[{role:'user',content:[{type:'image',source:{type:'base64',media_type:'image/jpeg',data:b}},{type:'text',text:PROMPT}]}]})});
